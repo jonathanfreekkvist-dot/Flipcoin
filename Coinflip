@@ -1,0 +1,198 @@
+<!doctype html>
+<html lang="da">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>FlipCoin (Fair + Demo Mode)</title>
+<style>
+  :root{font-family:system-ui,-apple-system,Segoe UI,Roboto,"Helvetica Neue",Arial;}
+  body{display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:100vh;margin:0;background:#f3f4f6;color:#111}
+  .card{background:white;padding:24px;border-radius:12px;box-shadow:0 6px 24px rgba(20,20,30,0.08);width:320px;text-align:center}
+  h1{margin:0 0 12px;font-size:20px}
+  .coin{width:140px;height:140px;border-radius:50%;display:flex;align-items:center;justify-content:center;margin:16px auto;font-weight:700;font-size:22px;user-select:none;background:linear-gradient(180deg,#fff,#eee);box-shadow:inset 0 -8px 16px rgba(0,0,0,0.06)}
+  button{padding:10px 16px;border-radius:8px;border:0;background:#111;color:white;font-weight:600;cursor:pointer}
+  button.secondary{background:#6b7280}
+  .result{margin-top:12px;font-size:18px;height:26px}
+  .banner{background:#ffefef;color:#7a1b1b;padding:8px;border-radius:8px;margin-bottom:12px;font-weight:700}
+  .controls{display:flex;gap:8px;justify-content:center;margin-top:12px}
+  .small{font-size:13px;color:#6b7280;margin-top:8px}
+  .modal{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,0.35)}
+  .modal .panel{background:white;padding:18px;border-radius:10px;width:320px;box-shadow:0 12px 40px rgba(0,0,0,0.2)}
+  label{display:block;margin-top:8px;font-size:13px}
+  input[type="text"], input[type="password"], select{width:100%;padding:8px;margin-top:6px;border-radius:8px;border:1px solid #e5e7eb}
+  .row{display:flex;gap:8px;margin-top:12px}
+  .hint{font-size:12px;color:#9ca3af;margin-top:8px}
+</style>
+</head>
+<body>
+  <div class="card" id="app">
+    <div id="demoBanner" style="display:none" class="banner">DEMO MODE — PRESET RESULT WILL BE USED</div>
+    <h1>FlipCoin</h1>
+    <div class="coin" id="coinFace">?</div>
+    <div class="controls">
+      <button id="flipBtn">Flip</button>
+      <button class="secondary" id="settingsBtn">Settings</button>
+    </div>
+    <div class="result" id="resultText"></div>
+    <div class="small">Ægte tilfældig flip — eller brug demo-mode til test (vises tydeligt)</div>
+  </div>
+
+  <!-- Settings modal -->
+  <div id="modal" style="display:none" class="modal" role="dialog" aria-modal="true">
+    <div class="panel">
+      <h2 style="margin:0">Indstillinger</h2>
+      <div class="hint">Demo-mode kræver PIN. Når demo-mode er aktiv, vises et banner i appen.</div>
+
+      <label for="pinInput">Indtast PIN for at ændre (standard: 1234)</label>
+      <input id="pinInput" type="password" placeholder="PIN" />
+
+      <label for="presetSelect">Preset resultat</label>
+      <select id="presetSelect">
+        <option value="heads">Krone (Heads)</option>
+        <option value="tails">Plat (Tails)</option>
+      </select>
+
+      <div class="row">
+        <button id="saveBtn">Gem og aktiver demo</button>
+        <button class="secondary" id="cancelBtn">Annuller</button>
+      </div>
+
+      <div style="height:12px"></div>
+      <div class="row">
+        <button id="disableDemo" class="secondary">Deaktiver demo-mode</button>
+      </div>
+    </div>
+  </div>
+
+<script>
+/*
+  Fair Flip + Visible Demo Mode
+  - Demo/preset kan kun aktiveres via PIN
+  - Når demo-mode aktiveret vises banner tydeligt
+  - Flip-funktionen bruger preset hvis demo-mode er ON, ellers ægte tilfældig
+*/
+
+// Default PIN (kan ændres i future version)
+const DEFAULT_PIN = '1234';
+
+// App state (persisted i localStorage)
+const stateKey = 'flipcoin_state_v1';
+let state = {
+  demoOn: false,
+  preset: 'heads',
+  pin: DEFAULT_PIN
+};
+
+function loadState(){
+  try{
+    const s = localStorage.getItem(stateKey);
+    if(s) state = JSON.parse(s);
+  }catch(e){}
+}
+function saveState(){
+  localStorage.setItem(stateKey, JSON.stringify(state));
+}
+
+loadState();
+
+const coinFace = document.getElementById('coinFace');
+const resultText = document.getElementById('resultText');
+const demoBanner = document.getElementById('demoBanner');
+const flipBtn = document.getElementById('flipBtn');
+const settingsBtn = document.getElementById('settingsBtn');
+const modal = document.getElementById('modal');
+const pinInput = document.getElementById('pinInput');
+const presetSelect = document.getElementById('presetSelect');
+const saveBtn = document.getElementById('saveBtn');
+const cancelBtn = document.getElementById('cancelBtn');
+const disableDemo = document.getElementById('disableDemo');
+
+function render(){
+  demoBanner.style.display = state.demoOn ? 'block' : 'none';
+  coinFace.textContent = '?';
+  resultText.textContent = '';
+  presetSelect.value = state.preset;
+}
+render();
+
+function randomFlip(){
+  // simple, secure-enough randomness using crypto if available
+  if(window.crypto && window.crypto.getRandomValues){
+    const arr = new Uint8Array(1);
+    window.crypto.getRandomValues(arr);
+    return (arr[0] % 2 === 0) ? 'heads' : 'tails';
+  } else {
+    return (Math.random() < 0.5) ? 'heads' : 'tails';
+  }
+}
+
+function animateResult(outcome){
+  // quick visual: spin text then show
+  coinFace.style.transition = 'transform 700ms';
+  coinFace.style.transform = 'rotateY(720deg)';
+  setTimeout(() => {
+    coinFace.style.transform = '';
+    coinFace.textContent = outcome === 'heads' ? 'KR' : 'PL'; // krone / plat
+    resultText.textContent = outcome === 'heads' ? 'Krone (Heads)' : 'Plat (Tails)';
+  }, 700);
+}
+
+flipBtn.addEventListener('click', () => {
+  flipBtn.disabled = true;
+  resultText.textContent = 'Tæller...';
+  setTimeout(() => {
+    let outcome;
+    if(state.demoOn){
+      outcome = state.preset;
+    } else {
+      outcome = randomFlip();
+    }
+    animateResult(outcome);
+    flipBtn.disabled = false;
+  }, 400);
+});
+
+// Settings modal control
+settingsBtn.addEventListener('click', () => {
+  pinInput.value = '';
+  modal.style.display = 'flex';
+  pinInput.focus();
+});
+
+// Save = try to enable demo using provided PIN
+saveBtn.addEventListener('click', () => {
+  const pin = pinInput.value || '';
+  if(pin !== state.pin){
+    alert('Forkert PIN.');
+    return;
+  }
+  state.preset = presetSelect.value;
+  state.demoOn = true;
+  saveState();
+  render();
+  modal.style.display = 'none';
+});
+
+// Cancel
+cancelBtn.addEventListener('click', () => {
+  modal.style.display = 'none';
+});
+
+// Disable demo (requires PIN)
+disableDemo.addEventListener('click', () => {
+  const pin = prompt('Indtast PIN for at deaktivere demo-mode:');
+  if(pin === null) return;
+  if(pin !== state.pin){
+    alert('Forkert PIN.');
+    return;
+  }
+  state.demoOn = false;
+  saveState();
+  render();
+});
+
+// On first run, allow user to change PIN in localStorage via developer console if desired.
+// (For a real app you would add a PIN-change flow with validation and secure storage.)
+</script>
+</body>
+</html>
